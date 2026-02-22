@@ -365,12 +365,42 @@
 
 <div id="toast">🍵 已送出！謝謝你的分享</div>
 
-<script>
+<script type="module">
+// ══════════════════════════════════════════════════════
+// 🔧 Firebase 設定（請填入你自己的專案資訊）
+//
+// 步驟：
+// 1. 前往 https://console.firebase.google.com/
+// 2. 建立新專案（免費方案即可）
+// 3. 左側選單 → Build → Realtime Database → 建立資料庫
+//    選擇 "以測試模式啟動"（之後可再鎖權限）
+// 4. 專案設定（齒輪圖示）→ 你的應用程式 → 新增網頁應用程式
+//    複製 firebaseConfig 的內容填入下方
+// ══════════════════════════════════════════════════════
+const firebaseConfig = {
+  apiKey: "AIzaSyCnoqgosDh92KNhCaScPcH79L31hgvUTho",
+  authDomain: "aiworkshop-2026.firebaseapp.com",
+  databaseURL: "https://aiworkshop-2026-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "aiworkshop-2026",
+  storageBucket: "aiworkshop-2026.firebasestorage.app",
+  messagingSenderId: "1015704834926",
+  appId: "1:1015704834926:web:54b65827693d244831677f"
+};
+
+const DB_PATH = 'workshop-responses'; // Firebase 裡的資料路徑，可自由命名
+// ══════════════════════════════════════════════════════
+
+import { initializeApp }          from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import { getDatabase, ref, set, onValue, get }
+  from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
+
+const app = initializeApp(FIREBASE_CONFIG);
+const db  = getDatabase(app);
+const dbRef = ref(db, DB_PATH);
+
 // ── Constants ────────────────────────────────────────
-const MAX_CHARS    = 10;
-const MAX_INPUTS   = 5;
-const POLL_INTERVAL = 3000;
-const STORAGE_KEY  = 'workshop-naptea-v2';
+const MAX_CHARS  = 10;
+const MAX_INPUTS = 5;
 
 const COLORS = [
   '#7a5c3e','#c4836a','#9aac96','#b87a5e',
@@ -386,16 +416,31 @@ let allResponses = [];
 // Placed word bounding boxes: [{x, y, w, h, rot}]
 let placedBoxes  = [];
 
-// ── Storage ──────────────────────────────────────────
+// ── Firebase Storage ─────────────────────────────────
 async function loadResponses() {
   try {
-    const r = await window.storage.get(STORAGE_KEY, true);
-    return r ? JSON.parse(r.value) : [];
-  } catch { return []; }
+    const snap = await get(dbRef);
+    return snap.exists() ? (snap.val() || []) : [];
+  } catch(e) { console.error('loadResponses error', e); return []; }
 }
+
 async function saveResponses(data) {
-  try { await window.storage.set(STORAGE_KEY, JSON.stringify(data), true); }
-  catch(e) { console.error(e); }
+  try { await set(dbRef, data); }
+  catch(e) { console.error('saveResponses error', e); throw e; }
+}
+
+// ── 即時監聽（取代 polling）───────────────────────────
+function startRealtimeSync() {
+  onValue(dbRef, (snap) => {
+    const fresh = snap.exists() ? (snap.val() || []) : [];
+    // 只有資料真的變了才重新 render
+    if (JSON.stringify(fresh) !== JSON.stringify(allResponses)) {
+      allResponses = fresh;
+      renderCloud(allResponses);
+    }
+  }, (err) => {
+    console.error('Firebase 監聽錯誤', err);
+  });
 }
 
 // ── Frequency ────────────────────────────────────────
@@ -630,18 +675,7 @@ function showToast(msg, err) {
   setTimeout(() => t.classList.remove('show'), 2800);
 }
 
-// ── Polling ───────────────────────────────────────────
-async function poll() {
-  try {
-    const fresh = await loadResponses();
-    const freshSig = fresh.length + '|' + (fresh[fresh.length-1]?.ts || '');
-    const currSig  = allResponses.length + '|' + (allResponses[allResponses.length-1]?.ts || '');
-    if (freshSig !== currSig) {
-      allResponses = fresh;
-      renderCloud(allResponses);
-    }
-  } catch {}
-}
+// （polling 已移除，改用 Firebase onValue 即時監聽）
 
 // ── Admin ─────────────────────────────────────────────
 async function clearAll() {
@@ -658,11 +692,10 @@ if (location.search.includes('admin')) {
 
 // ── Init ──────────────────────────────────────────────
 (async () => {
-  allResponses = await loadResponses();
   // Wait for fonts + layout before first render
   await document.fonts.ready;
-  renderCloud(allResponses);
-  setInterval(poll, POLL_INTERVAL);
+  // 啟動 Firebase 即時監聽（會自動觸發第一次 render）
+  startRealtimeSync();
 })();
 </script>
 </body>
