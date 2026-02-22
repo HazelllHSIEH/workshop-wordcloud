@@ -183,7 +183,7 @@
 
   @keyframes pop-in {
     from { transform: scale(0.2) rotate(-8deg); opacity: 0; }
-    to   { opacity: 1; }
+    to   { transform: scale(1) rotate(0deg); opacity: 1; }
   }
 
   .empty-state {
@@ -609,13 +609,17 @@ function renderCloud(responses) {
       const el = document.createElement('span');
       el.className = 'word-item';
       el.dataset.word = word;
+      el.dataset.rot = rot;
       el.textContent = word;
       el.style.fontSize = size + 'em';
       el.style.color = color;
-      el.style.transform = `rotate(${rot}deg)`;
       el.title = `${count} 人提到`;
-      el.addEventListener('mouseenter', () => el.style.transform = `rotate(${rot}deg) scale(1.1)`);
-      el.addEventListener('mouseleave', () => el.style.transform = `rotate(${rot}deg)`);
+      // Apply rotation AFTER animation ends to avoid conflict
+      el.addEventListener('animationend', () => {
+        el.style.transform = `rotate(${rot}deg)`;
+        el.addEventListener('mouseenter', () => el.style.transform = `rotate(${rot}deg) scale(1.1)`);
+        el.addEventListener('mouseleave', () => el.style.transform = `rotate(${rot}deg)`);
+      }, { once: true });
       canvas.appendChild(el);
     }
   });
