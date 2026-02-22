@@ -129,11 +129,10 @@
     white-space: nowrap;
     cursor: default;
     transform-origin: center center;
-    opacity: 0;
-    transition: opacity 0.4s ease, transform 0.25s ease;
+    opacity: 1;
+    transition: transform 0.25s ease;
     user-select: none;
   }
-  .word-item.visible { opacity: 1; }
   .word-item:hover { transform: scale(1.12) !important; z-index: 50; }
 
   .empty-state {
@@ -508,12 +507,11 @@ function renderCloud(responses) {
     existingEls[el.dataset.word] = el;
   });
 
-  // Words no longer in data → fade out & remove
+  // Words no longer in data → remove immediately
   const freshSet = new Set(entries.map(([w]) => w));
   Object.keys(existingEls).forEach(w => {
     if (!freshSet.has(w)) {
-      existingEls[w].style.opacity = '0';
-      setTimeout(() => existingEls[w].remove(), 400);
+      existingEls[w].remove();
       delete existingEls[w];
     }
   });
@@ -551,10 +549,7 @@ function renderCloud(responses) {
     el.style.transform = `translate(-50%, -50%) rotate(${deg}deg)`;
     el.title           = `${count} 人提到`;
 
-    // Fade in
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => { el.classList.add('visible'); });
-    });
+    // opacity is always 1, no fade-in needed
   });
 }
 
@@ -639,7 +634,9 @@ function showToast(msg, err) {
 async function poll() {
   try {
     const fresh = await loadResponses();
-    if (fresh.length !== allResponses.length) {
+    const freshSig = fresh.length + '|' + (fresh[fresh.length-1]?.ts || '');
+    const currSig  = allResponses.length + '|' + (allResponses[allResponses.length-1]?.ts || '');
+    if (freshSig !== currSig) {
       allResponses = fresh;
       renderCloud(allResponses);
     }
